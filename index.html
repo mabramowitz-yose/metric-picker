@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Metric picker</title>
+<meta name="claude:search" content="An interactive metric picker that suggests an outcome metric, a leading indicator and guardrails for a product decision, drawn as a transit-style route. It also checks whether your traffic is enough to detect a change in an A/B test and gives a copyable metric spec. Also known as a metric chooser, KPI selector or experiment power calculator.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE work tool, plain and exact
+   IDEA a transit line: the route from a decision to the number that settles it
+   PICTURE the metric route, stations for decision, leading indicator, outcome, guardrail branches
+   COLOUR white / night #0e1116, black line, blue leading, red outcome, amber guardrails
+   TYPE Figtree 800 + Figtree
+   LAYOUT controls left, live route and power check right; stacks title, route, controls on phones */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e1116);--ink:light-dark(#111418,#eef1f5);--soft:light-dark(#5b6470,#9aa4b2);--line:light-dark(#e4e7eb,#262c35);--panel:light-dark(#f6f7f9,#151a21);--red:#e6261f;--blue:light-dark(#0a5cff,#5b93ff);--amber:#ffb400;--green:#00a05a;--rail:light-dark(#111418,#eef1f5)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-weight:800;letter-spacing:-.02em;line-height:1.05;margin:0}
+.band{padding:clamp(24px,4vw,48px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{border-bottom:8px solid var(--rail);padding-bottom:20px}
+.top h1{font-size:clamp(32px,5vw,48px)}
+.top p{margin:8px 0 0;color:var(--soft);max-width:62ch}
+.app{display:grid;gap:28px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:900px){.app{grid-template-columns:minmax(0,360px) minmax(0,1fr)}}
+.res{order:-1}
+@media(min-width:900px){.res{order:0}}
+</style>
+<header class="band"><div class="wrap top">
+<h1>Metric picker</h1>
+<p>Start from the decision. Get the number that settles it, an early signal you can read sooner, the guardrails that keep it honest, and a check that your traffic can show a change at all.</p>
+</div></header>
+
+<main class="band" style="padding-top:0"><div class="wrap app">
+<style>
+.ctl{display:grid;gap:22px;align-content:start}
+.ctl fieldset{border:0;margin:0;padding:0}
+.ctl legend,.ctl label.l{font-weight:600;font-size:15px;margin-bottom:8px;display:block}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips button{font:inherit;font-size:15px;min-height:44px;padding:8px 14px;border-radius:22px;border:2px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer;text-align:left}
+.chips button:hover{border-color:var(--soft)}
+.chips button[aria-pressed=true]{background:var(--rail);color:var(--bg);border-color:var(--rail)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.ctl input[type=text],.ctl input[type=number]{font:inherit;font-size:16px;width:100%;min-height:44px;padding:8px 12px;border:2px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
+.row2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.ctl small{color:var(--soft);font-size:13px;display:block;margin-top:4px}
+input[type=range]{width:100%;accent-color:var(--rail);min-height:44px}
+.rng{display:flex;justify-content:space-between;font-size:15px}
+.rng b{white-space:nowrap}
+</style>
+<section class="ctl" aria-label="Your situation">
+<fieldset><legend>What are you trying to move?</legend><div class="chips" id="goals"></div></fieldset>
+<div><label class="l" for="dec">The decision, in your words</label><input type="text" id="dec" maxlength="140"><small>What will you do differently depending on the answer?</small></div>
+<fieldset><legend>When do you need to decide?</legend><div class="chips" id="speed"></div></fieldset>
+<fieldset><legend>What do you randomize and count?</legend><div class="chips" id="unit"></div></fieldset>
+<div class="row2">
+<div><label class="l" for="vol">New <span id="unitWord">users</span> a week</label><input type="number" id="vol" min="10" step="10" inputmode="numeric"></div>
+<div><label class="l" for="base">Baseline rate (%)</label><input type="number" id="base" min="0.1" max="99" step="0.1" inputmode="decimal"></div>
+</div>
+<div><div class="rng"><label class="l" for="wks">Test length</label><b id="wksOut"></b></div><input type="range" id="wks" min="1" max="12" step="1"></div>
+<div><div class="rng"><label class="l" for="lift">Smallest change worth knowing</label><b id="liftOut"></b></div><input type="range" id="lift" min="2" max="50" step="1"></div>
+<button type="button" id="reset" style="font:inherit;min-height:44px;border:2px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);cursor:pointer;justify-self:start;padding:8px 14px">Reset to example</button>
+</section>
+
+<style>
+.res{display:grid;gap:24px;align-content:start}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:clamp(18px,3vw,28px)}
+.card h2{font-size:clamp(22px,3vw,30px);margin-bottom:6px;text-wrap:balance}
+.note{color:var(--soft);font-size:15px;margin:0 0 16px}
+.route{list-style:none;margin:0;padding:0;position:relative}
+.stop{position:relative;padding:0 0 22px 52px}
+.stop::before{content:"";position:absolute;left:15px;top:20px;bottom:-4px;width:8px;background:var(--rail)}
+.stop:last-child::before{display:none}
+.stop.branch::before{background:var(--amber)}
+.dot{position:absolute;left:4px;top:2px;width:30px;height:30px;border-radius:50%;background:var(--bg);border:7px solid var(--c,var(--rail))}
+.stop.pit .dot{border-style:dashed;border-width:4px;border-color:var(--soft)}
+.tag{font-size:13px;font-weight:600;color:var(--c,var(--soft))}
+.stop h3{font-size:20px;margin:2px 0 4px}
+.stop p{margin:0;font-size:15px}
+.def{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:2px 12px;font-size:14px;margin-top:8px;color:var(--soft)}
+.def dt{font-weight:600;color:var(--ink)}
+.def dd{margin:0}
+.pill{display:inline-block;font-size:13px;font-weight:800;background:var(--c);color:#fff;border-radius:12px;padding:2px 10px;margin-left:6px;vertical-align:middle}
+.stop.pit h3{text-decoration:line-through;text-decoration-thickness:2px;color:var(--soft)}
+</style>
+<section class="res" aria-live="polite">
+<div class="card">
+<h2 id="routeTitle">Your metric route</h2>
+<p class="note" id="routeNote"></p>
+<ol class="route" id="route"></ol>
+</div>
+
+<style>
+.big{font-size:clamp(40px,7vw,64px);font-weight:800;line-height:1;letter-spacing:-.03em;white-space:nowrap}
+.pw{display:grid;gap:18px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:620px){.pw{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.meter{margin-top:14px}
+.mrow{display:grid;grid-template-columns:9.5em minmax(0,1fr) 4.2em;gap:10px;align-items:center;font-size:14px;margin-bottom:8px}
+.mrow span:last-child{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.bar{height:14px;background:var(--line);border-radius:7px;overflow:hidden}
+.bar i{display:block;height:100%;border-radius:7px;transition:width .4s ease}
+.verdict{font-weight:600;margin:14px 0 0;padding:12px 14px;border-radius:10px;border-left:8px solid var(--c);background:var(--bg)}
+.fine{font-size:13px;color:var(--soft);margin:12px 0 0}
+</style>
+<div class="card">
+<h2>Can your traffic see it?</h2>
+<p class="note" id="pwNote"></p>
+<div class="pw">
+<div><div class="big" id="mde"></div><div style="font-size:15px">smallest change you can detect, relative</div></div>
+<div><div class="big" id="need"></div><div style="font-size:15px" id="needLbl"></div></div>
+</div>
+<div class="meter" id="meter"></div>
+<p class="verdict" id="verdict"></p>
+<p class="fine">Two-sided test, 5% significance, 80% power, 50/50 split, treating the metric as a rate. An estimate for planning, not a replacement for your experiment platform's calculator.</p>
+</div>
+
+<style>
+.spec pre{margin:0;padding:14px;border-radius:10px;background:var(--bg);border:1px solid var(--line);font-size:13px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
+.spechead{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px}
+.spechead button{font:inherit;font-weight:600;min-height:44px;padding:8px 16px;border-radius:10px;border:0;background:var(--rail);color:var(--bg);cursor:pointer}
+</style>
+<div class="card spec">
+<div class="spechead"><h2 style="margin:0">Metric spec</h2><button type="button" id="copy">Copy YAML</button></div>
+<p class="note">Paste this into a PR or a metrics doc so everyone reads the number the same way.</p>
+<pre id="yaml"></pre>
+</div>
+</section>
+</div></main>
+
+<footer class="band" style="padding-top:0"><div class="wrap" style="border-top:1px solid var(--line);padding-top:16px;font-size:13px;color:var(--soft)">Example metrics and default numbers are illustrations. Replace them with your own definitions and traffic.</div></footer>
+
+<script>
+{
+const GOALS={
+activation:{label:"New user activation",decision:"Keep, change or roll back the onboarding change",
+ outcome:{name:"Activation rate",num:"New users who reach the first-value event",den:"New sign-ups",win:"within 14 days of sign-up",dir:"higher",lag:14,base:30},
+ leading:{name:"Setup completion",num:"New users who finish the key setup step",den:"New sign-ups",win:"within 1 day of sign-up",dir:"higher",lag:1,base:55},
+ guards:[["Day-30 retention","Faster setup shouldn't bring in people who leave a month later."],["Support tickets per 100 new users","Catches confusion the funnel hides."]],
+ pitfall:["Sign-ups or onboarding page views","They rise when nothing real changed."]},
+adoption:{label:"Feature adoption",decision:"Invest more in this feature, or stop",
+ outcome:{name:"Repeat use",num:"Active accounts that used the feature on 2 or more days",den:"Active accounts",win:"rolling 28 days",dir:"higher",lag:28,base:18},
+ leading:{name:"First use after exposure",num:"Accounts that try the feature",den:"Accounts that saw it",win:"within 7 days of first seeing it",dir:"higher",lag:7,base:25},
+ guards:[["Core workflow completion","The new feature shouldn't pull people off the main job."],["Feature error rate","Adoption on a broken feature turns into support load."]],
+ pitfall:["Clicks or first use alone","Curiosity isn't adoption."]},
+conversion:{label:"Trial to paid",decision:"Ship the new trial experience to everyone, or not",
+ outcome:{name:"Trial-to-paid conversion",num:"Trials that become paying accounts",den:"Trials started",win:"within 30 days of trial start",dir:"higher",lag:30,base:3},
+ leading:{name:"Week-one activation",num:"Trials that reach the activation milestone",den:"Trials started",win:"within 7 days",dir:"higher",lag:7,base:35},
+ guards:[["Refunds and cancellations in 60 days","Conversion bought with pressure or discounts often leaves."],["Average revenue per account","More conversions at a lower price can mean less money."]],
+ pitfall:["Clicks on an upgrade banner","Clicks can rise while purchases stay flat."]},
+retention:{label:"Retention",decision:"Roll out the change meant to keep customers longer",
+ outcome:{name:"90-day account retention",num:"Accounts still active",den:"Accounts active at the start",win:"90 days later",dir:"higher",lag:90,base:80},
+ leading:{name:"Key action in month one",num:"New accounts that do the key action in 3 of their first 4 weeks",den:"New accounts",win:"first 28 days",dir:"higher",lag:28,base:40},
+ guards:[["Support contacts per account","Retention held together by support is expensive."],["Expansion revenue","Retention bought with discounts shows up here."]],
+ pitfall:["Logins","People log in to export their data before they leave."]},
+ai:{label:"AI and agent adoption",decision:"Expand agent access to more teams, or fix what's blocking value first",
+ outcome:{name:"Accepted agent work",num:"Agent-made changes merged or accepted",den:"Agent-made changes proposed",win:"rolling 28 days",dir:"higher",lag:28,base:45},
+ leading:{name:"Repeat agent use",num:"Seats that used an agent on 2 or more days",den:"Seats with access",win:"rolling 28 days, read weekly",dir:"higher",lag:7,base:30},
+ guards:[["Rework rate","Accepted agent changes reverted or rewritten within 7 days."],["Cost per accepted change","AI credits spent divided by accepted changes."]],
+ pitfall:["Lines of code generated or prompts sent","Volume isn't value, and it's easy to game."]},
+quality:{label:"Reliability and quality",decision:"Ship the fix, or keep investigating",
+ outcome:{name:"Task success rate",num:"Sessions where the user finishes the task with no error",den:"Sessions that start the task",win:"per session, read weekly",dir:"higher",lag:7,base:90},
+ leading:{name:"Error rate",num:"Requests that return an error",den:"All requests",win:"daily",dir:"lower",lag:1,base:2},
+ guards:[["p95 latency","A fix that slows everything down isn't a fix."],["Task attempts","Fewer attempts can look like fewer errors."]],
+ pitfall:["Uptime alone","The service can be up while users fail."]}
+};
+const SPEEDS=[["week","This week",7],["month","This month",30],["quarter","This quarter",90]];
+const UNITS=[["user","Users"],["account","Accounts or teams"]];
+const DEF={goal:"activation",speed:"month",unit:"user",vol:2000,wks:4,lift:10,dec:"",base:null};
+let st={...DEF};
+try{const s=JSON.parse(localStorage.getItem("metricPicker")||"null");if(s&&GOALS[s.goal])st={...DEF,...s}}catch(e){}
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt=(n,d=0)=>Number(n).toLocaleString("en-US",{maximumFractionDigits:d,minimumFractionDigits:d});
+function chips(el,items,key){$(el).innerHTML=items.map(([v,l])=>`<button type="button" data-v="${v}" aria-pressed="${st[key]===v}">${l}</button>`).join("");$(el).onclick=e=>{const b=e.target.closest("button");if(!b)return;st[key]=b.dataset.v;if(key==="goal"||key==="speed")st.base=null;if(key==="goal")st.dec="";render()}}
+function primary(g){const days=SPEEDS.find(s=>s[0]===st.speed)[2];return g.outcome.lag+7<=days?"outcome":"leading"}
+function render(){
+ const g=GOALS[st.goal];const pk=primary(g);const P=g[pk];
+ chips("goals",Object.entries(GOALS).map(([k,v])=>[k,v.label]),"goal");
+ chips("speed",SPEEDS.map(s=>[s[0],s[1]]),"speed");
+ chips("unit",UNITS,"unit");
+ if(st.base==null)st.base=P.base;
+ const dec=st.dec.trim()||g.decision;
+ if(document.activeElement!==$("dec"))$("dec").value=st.dec;
+ $("dec").placeholder=g.decision;
+ if(document.activeElement!==$("vol"))$("vol").value=st.vol;
+ if(document.activeElement!==$("base"))$("base").value=st.base;
+ $("wks").value=st.wks;$("lift").value=st.lift;
+ $("wksOut").textContent=st.wks+(st.wks===1?" week":" weeks");
+ $("liftOut").textContent=st.lift+"%";
+ $("unitWord").textContent=st.unit==="user"?"users":"accounts";
+ const speedL=SPEEDS.find(s=>s[0]===st.speed)[1].toLowerCase();
+ $("routeNote").textContent=pk==="outcome"
+  ?`The outcome can be read within ${speedL}, so decide on it. Watch the leading indicator in the first days as an early warning.`
+  :`The outcome takes about ${g.outcome.lag} days to read, too slow to decide ${speedL}. Decide on the leading indicator, then confirm with the outcome in a follow-up readout.`;
+ const stop=(cls,c,tag,m,isP)=>`<li class="stop ${cls}" style="--c:${c}"><span class="dot"></span><span class="tag">${tag}</span><h3>${esc(m.name)}${isP?`<span class="pill" style="--c:${c}">Decide on this</span>`:""}</h3><dl class="def"><dt>Counts</dt><dd>${esc(m.num)}</dd><dt>Out of</dt><dd>${esc(m.den)}</dd><dt>Window</dt><dd>${esc(m.win)}</dd><dt>Good is</dt><dd>${m.dir==="lower"?"Lower":"Higher"}</dd></dl></li>`;
+ $("route").innerHTML=
+  `<li class="stop" style="--c:var(--rail)"><span class="dot"></span><span class="tag">Decision</span><h3>${esc(dec)}</h3></li>`+
+  stop("", "var(--blue)","Leading indicator, readable in about "+g.leading.lag+(g.leading.lag===1?" day":" days"),g.leading,pk==="leading")+
+  stop("", "var(--red)","Outcome, readable in about "+g.outcome.lag+" days",g.outcome,pk==="outcome")+
+  g.guards.map(([n,w])=>`<li class="stop branch" style="--c:var(--amber)"><span class="dot"></span><span class="tag" style="color:light-dark(#9a6b00,var(--amber))">Guardrail</span><h3>${esc(n)}</h3><p>${esc(w)}</p></li>`).join("")+
+  `<li class="stop pit"><span class="dot"></span><span class="tag">Skip this</span><h3>${esc(g.pitfall[0])}</h3><p>${esc(g.pitfall[1])}</p></li>`;
+ /* power */
+ const p=Math.min(Math.max(st.base/100,0.001),0.999);const vol=Math.max(+st.vol||0,1);
+ const n=vol*st.wks/2;const z=2.8;
+ const mdeAbs=z*Math.sqrt(2*p*(1-p)/n);const mdeRel=mdeAbs/p*100;
+ const d=p*st.lift/100;const nReq=z*z*2*p*(1-p)/(d*d);const wNeed=Math.ceil(2*nReq/vol);
+ $("pwNote").textContent=`Deciding on ${P.name.toLowerCase()} at a ${fmt(st.base,1)}% baseline, with ${fmt(vol)} new ${st.unit==="user"?"users":"accounts"} a week split between two groups.`;
+ $("mde").textContent=(mdeRel>=999?">999":fmt(mdeRel,mdeRel<10?1:0))+"%";
+ $("need").textContent=wNeed>104?"2+ yrs":fmt(wNeed)+(wNeed===1?" wk":" wks");
+ $("needLbl").textContent=`to detect a ${st.lift}% change`;
+ const mx=Math.max(mdeRel,st.lift)*1.15;
+ $("meter").innerHTML=[["You can detect",mdeRel,mdeRel<=st.lift?"var(--green)":"var(--red)"],["You care about",st.lift,"var(--rail)"]].map(([l,v,c])=>`<div class="mrow"><span>${l}</span><span class="bar"><i style="width:${Math.min(v/mx*100,100)}%;background:${c}"></i></span><span>${v>=999?">999":fmt(v,v<10?1:0)}%</span></div>`).join("");
+ let vt,vc;
+ if(mdeRel<=st.lift){vt=`Enough traffic. In ${st.wks} ${st.wks===1?"week":"weeks"} you can see a ${st.lift}% change in ${P.name.toLowerCase()}.`;vc="var(--green)"}
+ else if(wNeed<=12){vt=`Not enough yet. Only changes of ${fmt(mdeRel,0)}% or more will show up. Run ${wNeed} weeks to see a ${st.lift}% change.`;vc="var(--amber)"}
+ else{vt=`A ${st.lift}% change would take ${wNeed>104?"over two years":wNeed+" weeks"} to see. Pick a metric with more volume (often the leading indicator), randomize at a level with more units, or only test bigger changes.`;vc="var(--red)"}
+ if(st.unit==="account")vt+=" Randomize by account so teammates share one experience.";
+ $("verdict").textContent=vt;$("verdict").style.setProperty("--c",vc);
+ /* yaml */
+ const q=s=>JSON.stringify(String(s));
+ const m=(r,x)=>`  - name: ${q(x.name)}\n    role: ${r}\n    counts: ${q(x.num)}\n    out_of: ${q(x.den)}\n    window: ${q(x.win)}\n    good_direction: ${x.dir}\n`;
+ $("yaml").textContent=`decision: ${q(dec)}\nunit: ${st.unit}\ndecide_on: ${q(P.name)}\nmetrics:\n`+m(pk==="leading"?"primary":"early_warning",g.leading)+m(pk==="outcome"?"primary":"follow_up",g.outcome)+`guardrails:\n`+g.guards.map(([n,w])=>`  - name: ${q(n)}\n    why: ${q(w)}\n`).join("")+`avoid: ${q(g.pitfall[0])}\nplanning:\n  baseline_rate: ${fmt(st.base,1)}%\n  weekly_volume: ${vol}\n  test_weeks: ${st.wks}\n  detectable_change: ${fmt(mdeRel,1)}%\n`;
+ try{localStorage.setItem("metricPicker",JSON.stringify(st))}catch(e){}
+}
+$("dec").oninput=e=>{st.dec=e.target.value;render()};
+$("vol").oninput=e=>{const v=parseFloat(e.target.value);if(v>0){st.vol=v;render()}};
+$("base").oninput=e=>{const v=parseFloat(e.target.value);if(v>0&&v<100){st.base=v;render()}};
+$("wks").oninput=e=>{st.wks=+e.target.value;render()};
+$("lift").oninput=e=>{st.lift=+e.target.value;render()};
+$("reset").onclick=()=>{st={...DEF};render()};
+$("copy").onclick=async()=>{const b=$("copy");try{await navigator.clipboard.writeText($("yaml").textContent);b.textContent="Copied"}catch(e){b.textContent="Select and copy below"}setTimeout(()=>b.textContent="Copy YAML",2000)};
+render();
+}
+</script>
+</body>
+</html>
